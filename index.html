@@ -1,959 +1,1311 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-	<meta charset="utf-8">
-	<meta name="viewport" content="width=device-width, initial-scale=1.0">
-	<meta name="description" content="RabbitMQ Visualizer">
-	<meta name="author" content="James McClelland (@defactojames)">
-	<title>RabbitMQ Visualizer</title>
-	<script type="text/javascript" src="./js/d3.v3.min.js"></script>
-	<script src="./js/jquery.min.js"></script>
-	<script src="./js/bootstrap.min.js"></script>
-	<link rel="stylesheet" href="./css/bootstrap.min.css">
-	<link rel="stylesheet" href="./css/bootstrap-theme.min.css">
-  <!-- This Source Code Form is subject to the terms of the Mozilla Public
-     - License, v. 2.0. If a copy of the MPL was not distributed with this
-     - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
-   <style>
-   	circle.outer { fill: #555;}
-   	text {
-   		font: 12px consolas;
-   		fill: #fff;
-   	}
-   	/* This disables text selection */	
-   	svg *::selection {
-   		background : transparent;
-   	}
-   	g,circle { cursor : pointer; }
-   	svg *::-moz-selection {
-   		background:transparent;
-   	}
-   	svg *::-webkit-selection {
-   		background:transparent;
-   	}
-   	g path { marker-end : url(#end-arrow); }
-   	path.dragline {
-   		fill : none;
-   		stroke : #666;
-   		stroke-width: 2px;
-   		cursor : default;
-   		stroke-dasharray: 4px;
-   		pointer-events: none;
-   	}
-   	text.shadow {
-   		stroke: #333;
-   		stroke-width: 4.5px;
-   		opacity: 0.6;
-   		stroke-linejoin: round;
-   	}
-   	.bindings text {
-   		fill: #333;
-   		font-size: 13px;
-   	}
-   	.hidden {
-   		display: none;
-   	}
-   	.btn-group { margin-top: 8px;}
-   	.navbar { margin-bottom: 0px;}
-   	.consumer { fill: url(#blue); }
-   	.producer { fill: url(#green); }
-   	.queue { fill: url(#cyan); }
-   	.exchange { fill: url(#orange); }
-   	#main { 
-   		box-sizing: border-box;
-   		padding-top: 50px;
-   		z-index:1;
-         webkit-transform: translate3d(0,0,0);
-   	}
-   	body, html, #main {
-   		height: 100%;
-   		min-height: 100%;
-   		overflow: hidden;
-   	}
-      #alert {
-         position: absolute;
-         width: 500px;
-         height: 100px;
-         margin: auto;
-         top: 80px; left: 0; bottom: 0; right: 0;
-         display: none;
-      }
-   	#resourcetype { float: left;}
-      .greeting {
-         position: fixed;
-         width: 50%; 
-         margin: 0 auto;
-         top: 50px; left: 0; right: 0;
-      }
-   </style>
- </head>
- <body>
- 	<div class="navbar navbar-default navbar-fixed-top">
- 		<div class="container">
- 			<div class="navbar-header">
- 				<button type="button" class="navbar-toggle" data-toggle="collapse" data-target=".navbar-collapse">
- 					<span class="icon-bar"></span>
- 					<span class="icon-bar"></span>
- 					<span class="icon-bar"></span>
- 				</button>
- 				<a class="navbar-brand" href="#">RabbitMQ Visualizer</a>
- 			</div>
- 			<div class="navbar-collapse collapse">
- 				<div id="resourcetype" class="btn-group" data-toggle="buttons">
- 					<label class="btn btn-success"><input type="radio" name="resourceType" value="producer">producer</label>
- 					<label class="btn btn-warning"><input type="radio" name="resourceType" value="exchange">exchange</label>
- 					<label class="btn btn-info"><input type="radio" name="resourceType" value="queue">queue</label>
- 					<label class="btn btn-primary active"><input type="radio" name="resourceType" value="consumer" checked>consumer</label>
- 				</div>
- 				<ul class="nav navbar-nav">
- 					<li class="dropdown">
- 						<a href="#" class="dropdown-toggle" data-toggle="dropdown">Examples <b class="caret"></b></a>
- 						<ul class="dropdown-menu">
- 							<li><a class="examples" id="example_de" href="#">Direct Exchange</a></li>
- 							<li><a class="examples" id="example_te" href="#">Topic Exchange</a></li>
- 							<li><a class="examples" id="example_fe" href="#">Fanout Exchange</a></li>
- 							<li><a class="examples" id="example_mq" href="#">Message Queueing</a></li>
- 							<li><a class="examples" id="example_sim" href="#">Simulator Import</a></li>
- 						</ul>
- 					</li>
- 				</ul>
- 				<ul class="nav navbar-nav">
- 					<li class="dropdown">
- 						<a href="#" class="dropdown-toggle" data-toggle="dropdown">About <b class="caret"></b></a>
- 						<ul class="dropdown-menu">
- 							<li><a class="about" href="https://github.com/jmcle/rabbitmq-visualizer">View the Github project</a></li>
- 							<li><a class="about" href="https://twitter.com/defactojames">Follow me on Twitter</a></li>
- 							<li><a class="about" href="https://github.com/RabbitMQSimulator/RabbitMQSimulator">The Official RabbitMQ Simulator</a></li>
- 						</ul>
- 					</li>
- 				</ul>
- 				<div class="nav navbar-nav navbar-right">
- 					<button id="navHelpButton" type="button" class="btn btn-default navbar-btn" >Help</button>
- 					<button id="navClearButton" type="button" class="btn btn-default navbar-btn" >Clear</button>
- 					<button id="navExportButton" type="button" class="btn btn-default navbar-btn" >Export</button>
- 					<button id="navImportButton" type="button" class="btn btn-default navbar-btn" >Import</button>
- 				</div>
- 			</div><!--/.nav-collapse -->
- 		</div>
- 	</div>
- 	<div class="modal fade" id="objProp" tabindex="-1" role="dialog" aria-labelledby="myModalLabel" aria-hidden="true">
- 		<div class="modal-dialog">
- 			<div class="modal-content">
- 				<div class="modal-header">
- 					<button type="button" class="close" data-dismiss="modal" aria-hidden="true">&times;</button>
- 					<h4 class="modal-title">Properties for: </h4>
- 				</div>
- 				<div class="modal-body">
- 					<div class="input-group">
- 						<span class="input-group-addon">name</span><input class="form-control" type="text" id="properties" value=""></input>
- 					</div>
- 					<div id="exchangetype" class="btn-group" data-toggle="buttons">
- 						<label id="direct" class="btn btn-primary active"><input type="radio" name="exchangeType" value="0" checked>direct</label>
- 						<label id="fanout" class="btn btn-primary"><input type="radio" name="exchangeType" value="1">fanout</label>
- 						<label id="topic" class="btn btn-primary"><input type="radio" name="exchangeType" value="2">topic</label>
- 					</div>
- 				</div>
- 				<div class="modal-footer">
- 					<button id="save" type="button" class="btn btn-primary" data-dismiss="modal">Save changes</button>
- 				</div>
- 			</div><!-- /.modal-content -->
- 		</div><!-- /.modal-dialog -->
- 	</div><!-- /.modal -->
- 	<div class="modal fade" id="import" tabindex="-1" role="dialog" aria-labelledby="myModalLabel" aria-hidden="true">
- 		<div class="modal-dialog">
- 			<div class="modal-content">
- 				<div class="modal-header">
- 					<button type="button" class="close" data-dismiss="modal" aria-hidden="true">&times;</button>
- 					<h4 id="jsonheader" class="modal-title">Import JSON: </h4>
- 				</div>
- 				<div class="modal-body">
- 					<textarea id="jsonbody" class="form-control" rows="10"></textarea>
- 				</div>
- 				<div class="modal-footer">
- 					<button id="importButton" type="button" class="btn btn-primary" data-dismiss="modal">Import</button>
- 				</div>
- 			</div><!-- /.modal-content -->
- 		</div><!-- /.modal-dialog -->
- 	</div><!-- /.modal -->
- 	<div class="modal fade" id="help" tabindex="-1" role="dialog" aria-labelledby="myModalLabel" aria-hidden="true">
- 		<div class="modal-dialog">
- 			<div class="modal-content">
- 				<div class="modal-header">
- 					<button type="button" class="close" data-dismiss="modal" aria-hidden="true">&times;</button>
- 					<h4 id="jsonheader" class="modal-title">RabbitMQ Visualizer Help</h4>
- 				</div>
- 				<div class="modal-body">
- 					<ul>
- 						<li><strong>Create resources</strong>
- 							<ul>
- 								<li>Select a resource type from the navigation bar.</li>
- 								<li>Double click on an empty space to create the resource.</li>
- 							</ul>
- 						</li>
- 						<li><strong>Move resources</strong>
- 							<ul>
- 								<li>Left click and drag within the resource circle to move.</li>
- 							</ul>
- 						</li>
- 						<li><strong>Remove resources</strong>
- 							<ul>
- 								<li>Double left click within a resource circle to remove.</li>
- 							</ul>
- 						</li>
- 						<li><strong>Create bindings</strong>
- 							<ul>
- 								<li>Left click the source resource border and drag to the target resource.</li>
- 							</ul>
- 						</li>
- 						<li><strong>Remove bindings</strong>
- 							<ul>
- 								<li>Double click the binding line (this can be tricky)</li>
- 							</ul>
- 						</li>
- 						<li><strong>Send messages</strong>
- 							<ul>
- 								<li>Shift left click within the circle of a producer resource.</li>
- 								<li>Currently messages are sent with a routing key equal to the name of the producer.</li>
- 							</ul>
- 						</li>
- 						<li><strong>Change resource properties (name, exchange type, bindings)</strong>
- 							<ul>
- 								<li>Left click on the resource&#39;s label</li>
- 							</ul>
- 						</li>
- 					</ul>
- 				</div>
- 				<div class="modal-footer">
- 				</div>
- 			</div><!-- /.modal-content -->
- 		</div><!-- /.modal-dialog -->
- 	</div><!-- /.modal -->
- 	<div id="main" class="container">
-      <div class="greeting alert alert-success alert-dismissable">
-        <button type="button" class="close" data-dismiss="alert" aria-hidden="true">&times;</button>
-        <strong>Get started!</strong> Shift left click on a producer to send a message or click help for more options.
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RabbitMQ Visualizer</title>
+
+  <!-- Bootstrap 5 -->
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.3/css/bootstrap.min.css" rel="stylesheet">
+  <!-- D3.js v7 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+  <!-- Bootstrap 5 JS (no jQuery needed) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.3/js/bootstrap.bundle.min.js"></script>
+
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+
+    body, html {
+      margin: 0; padding: 0;
+      height: 100%;
+      background: #1a1d23;
+      font-family: 'Consolas', 'Monaco', monospace;
+      overflow: hidden;
+      color: #e0e0e0;
+    }
+
+    /* ── Navbar ── */
+    .navbar {
+      background: #12151a !important;
+      border-bottom: 1px solid #2e3340;
+      height: 52px;
+      padding: 0 16px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      z-index: 100;
+      position: fixed;
+      top: 0; left: 0; right: 0;
+    }
+    .navbar-brand {
+      font-size: 15px;
+      font-weight: 700;
+      color: #ff6b35 !important;
+      letter-spacing: .5px;
+      margin-right: 12px;
+      white-space: nowrap;
+    }
+    .navbar-brand span { color: #e0e0e0; font-weight: 400; }
+
+    .btn-type {
+      font-size: 11px; font-weight: 600; border-radius: 4px;
+      padding: 4px 10px; border: 1.5px solid transparent;
+      cursor: pointer; transition: all .15s; color: #fff;
+      background: transparent; letter-spacing: .3px;
+    }
+    .btn-type.producer  { border-color: #4caf50; color: #4caf50; }
+    .btn-type.exchange  { border-color: #ff9800; color: #ff9800; }
+    .btn-type.queue     { border-color: #29b6f6; color: #29b6f6; }
+    .btn-type.consumer  { border-color: #7e57c2; color: #7e57c2; }
+    .btn-type.active,
+    .btn-type:hover     { color: #fff !important; }
+    .btn-type.producer.active,  .btn-type.producer:hover  { background: #4caf50; border-color:#4caf50; }
+    .btn-type.exchange.active,  .btn-type.exchange:hover  { background: #ff9800; border-color:#ff9800; }
+    .btn-type.queue.active,     .btn-type.queue:hover     { background: #29b6f6; border-color:#29b6f6; }
+    .btn-type.consumer.active,  .btn-type.consumer:hover  { background: #7e57c2; border-color:#7e57c2; }
+
+    .nav-sep { width: 1px; height: 24px; background: #2e3340; flex-shrink: 0; }
+
+    .btn-nav {
+      font-size: 11px; font-weight: 600; padding: 5px 12px; border-radius: 4px;
+      border: 1px solid #2e3340; background: #1e2228; color: #aaa;
+      cursor: pointer; transition: all .15s; white-space: nowrap;
+    }
+    .btn-nav:hover { background: #2a2f3a; color: #fff; border-color: #444; }
+    .btn-nav.danger:hover { background: #5c1a1a; color: #ff6b6b; border-color: #7a2020; }
+
+    .nav-right { margin-left: auto; display: flex; gap: 6px; align-items: center; }
+
+    /* ── Canvas ── */
+    #canvas {
+      position: fixed;
+      top: 52px; left: 0; right: 0; bottom: 0;
+    }
+    svg {
+      width: 100%; height: 100%;
+      cursor: default;
+    }
+    svg.panning { cursor: grab; }
+    svg.panning:active { cursor: grabbing; }
+
+    /* ── Nodes ── */
+    .node circle.outer {
+      fill: none;
+      stroke-width: 2;
+      opacity: .35;
+    }
+    .node circle.inner { stroke: none; }
+    .node text {
+      font: 11px 'Consolas', monospace;
+      pointer-events: none;
+      text-anchor: middle;
+      dominant-baseline: middle;
+    }
+    .node text.label-shadow {
+      stroke-width: 4px;
+      opacity: .6;
+      stroke-linejoin: round;
+      fill: none;
+    }
+    .node text.label-main  { fill: #fff; }
+    .node text.label-type  { font-size: 9px; fill: #aaa; }
+    .node:hover circle.outer { opacity: .85; }
+
+    .node.producer  circle.inner { fill: #4caf50; }
+    .node.producer  circle.outer { stroke: #4caf50; }
+    .node.producer  text.label-shadow { stroke: #2a5c2c; }
+    .node.exchange  circle.inner { fill: #ff9800; }
+    .node.exchange  circle.outer { stroke: #ff9800; }
+    .node.exchange  text.label-shadow { stroke: #7a4500; }
+    .node.queue     circle.inner { fill: #29b6f6; }
+    .node.queue     circle.outer { stroke: #29b6f6; }
+    .node.queue     text.label-shadow { stroke: #0d4a6e; }
+    .node.consumer  circle.inner { fill: #7e57c2; }
+    .node.consumer  circle.outer { stroke: #7e57c2; }
+    .node.consumer  text.label-shadow { stroke: #3a2266; }
+
+    /* ── Bindings ── */
+    .binding path {
+      fill: none;
+      stroke: #4a5060;
+      stroke-width: 1.8px;
+      marker-end: url(#end-arrow);
+    }
+    .binding text {
+      font: 9px 'Consolas', monospace;
+      fill: #888;
+    }
+    .binding:hover path { stroke: #aaa; }
+    .binding:hover text { fill: #ccc; }
+
+    /* Dragline */
+    .dragline {
+      fill: none;
+      stroke: #666;
+      stroke-width: 2px;
+      stroke-dasharray: 6 4;
+      pointer-events: none;
+    }
+
+    /* Message bubble */
+    circle.message {
+      fill: #fff;
+      stroke: #888;
+      stroke-width: 1.5px;
+      pointer-events: none;
+    }
+
+    /* ── Modals ── */
+    .modal-content {
+      background: #1e2228;
+      border: 1px solid #2e3340;
+      color: #e0e0e0;
+    }
+    .modal-header { border-bottom: 1px solid #2e3340; }
+    .modal-footer { border-top: 1px solid #2e3340; }
+    .btn-close { filter: invert(1); }
+    .form-control, .form-select {
+      background: #12151a; border: 1px solid #2e3340;
+      color: #e0e0e0;
+    }
+    .form-control:focus, .form-select:focus {
+      background: #12151a; color: #fff;
+      border-color: #ff6b35; box-shadow: 0 0 0 2px rgba(255,107,53,.25);
+    }
+    .input-group-text {
+      background: #12151a; border: 1px solid #2e3340;
+      color: #888; font-size: 12px;
+    }
+    textarea.form-control { font-family: 'Consolas', monospace; font-size: 11px; }
+
+    /* ── Zoom controls ── */
+    #zoom-controls {
+      position: fixed;
+      bottom: 20px; right: 20px;
+      display: flex; flex-direction: column; gap: 4px;
+      z-index: 50;
+    }
+    .btn-zoom {
+      width: 32px; height: 32px;
+      border-radius: 6px;
+      border: 1px solid #2e3340;
+      background: #1e2228; color: #aaa;
+      font-size: 16px; line-height: 1;
+      cursor: pointer; transition: all .15s;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .btn-zoom:hover { background: #2a2f3a; color: #fff; }
+
+    /* ── Toast ── */
+    #toast-area {
+      position: fixed;
+      bottom: 20px; left: 50%;
+      transform: translateX(-50%);
+      z-index: 200;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .toast-msg {
+      background: #2a2f3a; color: #e0e0e0;
+      border: 1px solid #2e3340; border-radius: 6px;
+      padding: 8px 16px; font-size: 12px;
+      animation: fadeInUp .2s ease, fadeOut .3s ease 2.7s forwards;
+    }
+    .toast-msg.error { border-color: #7a2020; background: #3a1010; color: #ff8080; }
+    @keyframes fadeInUp { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
+    @keyframes fadeOut  { to { opacity:0; } }
+
+    /* ── Legend ── */
+    #legend {
+      position: fixed;
+      bottom: 20px; left: 20px;
+      background: #1e2228;
+      border: 1px solid #2e3340;
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-size: 10px;
+      color: #888;
+      line-height: 1.9;
+      z-index: 50;
+    }
+    #legend .dot {
+      display: inline-block; width: 10px; height: 10px;
+      border-radius: 50%; margin-right: 5px; vertical-align: middle;
+    }
+
+    /* ── Dropdown ── */
+    .dropdown-menu {
+      background: #1e2228; border: 1px solid #2e3340;
+    }
+    .dropdown-item { color: #ccc; font-size: 12px; }
+    .dropdown-item:hover { background: #2a2f3a; color: #fff; }
+    .dropdown-divider { border-color: #2e3340; }
+  </style>
+</head>
+<body>
+
+<!-- ═══ NAVBAR ═══ -->
+<nav class="navbar">
+  <span class="navbar-brand">🐇 RabbitMQ <span>Visualizer</span></span>
+
+  <div class="nav-sep"></div>
+
+  <!-- Resource type selector -->
+  <button class="btn-type producer" data-type="producer">producer</button>
+  <button class="btn-type exchange" data-type="exchange">exchange</button>
+  <button class="btn-type queue"    data-type="queue">queue</button>
+  <button class="btn-type consumer active" data-type="consumer">consumer</button>
+
+  <div class="nav-sep"></div>
+
+  <!-- Examples dropdown -->
+  <div class="dropdown">
+    <button class="btn-nav dropdown-toggle" data-bs-toggle="dropdown">Examples</button>
+    <ul class="dropdown-menu">
+      <li><a class="dropdown-item example-link" data-ex="direct">Direct Exchange</a></li>
+      <li><a class="dropdown-item example-link" data-ex="topic">Topic Exchange</a></li>
+      <li><a class="dropdown-item example-link" data-ex="fanout">Fanout Exchange</a></li>
+      <li><hr class="dropdown-divider"></li>
+      <li><a class="dropdown-item example-link" data-ex="simulator">Simulator format</a></li>
+    </ul>
+  </div>
+
+  <div class="nav-right">
+    <button class="btn-nav" id="btnHelp">Help</button>
+    <button class="btn-nav" id="btnFit">Fit</button>
+    <button class="btn-nav" id="btnExport">Export</button>
+    <button class="btn-nav" id="btnImport">Import</button>
+    <button class="btn-nav danger" id="btnClear">Clear</button>
+  </div>
+</nav>
+
+<!-- ═══ CANVAS ═══ -->
+<div id="canvas">
+  <svg id="svg">
+    <defs>
+      <marker id="end-arrow" viewBox="0 -5 10 10" refX="46" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0,-5L10,0L0,5" fill="#4a5060"/>
+      </marker>
+    </defs>
+    <g id="root">
+      <g id="bindings-layer"></g>
+      <g id="nodes-layer"></g>
+    </g>
+  </svg>
+</div>
+
+<!-- ═══ ZOOM CONTROLS ═══ -->
+<div id="zoom-controls">
+  <button class="btn-zoom" id="zoomIn" title="Zoom in">+</button>
+  <button class="btn-zoom" id="zoomFit" title="Fit to screen">⊡</button>
+  <button class="btn-zoom" id="zoomOut" title="Zoom out">−</button>
+</div>
+
+<!-- ═══ LEGEND ═══ -->
+<div id="legend">
+  <div><span class="dot" style="background:#4caf50"></span>Producer — publishes messages</div>
+  <div><span class="dot" style="background:#ff9800"></span>Exchange — routes by type/key</div>
+  <div><span class="dot" style="background:#29b6f6"></span>Queue — stores messages</div>
+  <div><span class="dot" style="background:#7e57c2"></span>Consumer — reads from queue</div>
+  <div style="margin-top:4px; color:#555">Dbl-click canvas → create node</div>
+  <div style="color:#555">Drag node border → create binding</div>
+  <div style="color:#555">Dbl-click node → delete</div>
+  <div style="color:#555">Shift+click producer → send message</div>
+  <div style="color:#555">Scroll / drag → zoom & pan</div>
+</div>
+
+<!-- ═══ TOAST ═══ -->
+<div id="toast-area"></div>
+
+<!-- ═══ MODAL: Import ═══ -->
+<div class="modal fade" id="modalImport" tabindex="-1">
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="importTitle">Import JSON</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
       </div>
-      <div id="alert"></div>
- 		<svg height="100%" width="100%">
- 			<defs>
- 				<linearGradient id="green" x1="0"  x2="0" y1="0" y2="1">
- 					<stop  offset="0" style="stop-color:#5cb85c"/> 
- 					<stop  offset="1" style="stop-color:#449d44"/>
- 				</linearGradient>
- 				<linearGradient id="blue" x1="0"  x2="0" y1="0" y2="1">
- 					<stop  offset="0" style="stop-color:#428bca"/> 
- 					<stop  offset="1" style="stop-color:#3071a9"/>
- 				</linearGradient>
- 				<linearGradient id="cyan" x1="0"  x2="0" y1="0" y2="1">
- 					<stop  offset="0" style="stop-color:#5bc0de"/> 
- 					<stop  offset="1" style="stop-color:#31b0d5"/>
- 				</linearGradient>
- 				<linearGradient id="orange" x1="0"  x2="0" y1="0" y2="1">
- 					<stop  offset="0" style="stop-color:#f0ad4e"/> 
- 					<stop  offset="1" style="stop-color:#ec971f"/>
- 				</linearGradient>
- 			</defs>
- 		</svg>
- 	</div>
- </body>
+      <div class="modal-body">
+        <p class="text-muted small mb-2">
+          Accepts two formats:<br>
+          • <strong>RabbitMQ broker definitions</strong> — exported from the Management UI or
+            <code>rabbitmqctl export_definitions</code> (contains <code>exchanges</code>, <code>queues</code>, <code>bindings</code>)<br>
+          • <strong>Visualizer native format</strong> — previously exported from this tool
+        </p>
+        <textarea id="jsonBody" class="form-control" rows="14" placeholder="Paste JSON here…"></textarea>
+        <!-- File picker -->
+        <div class="mt-2">
+          <label class="btn-nav" style="cursor:pointer; display:inline-block; padding:5px 12px;">
+            📂 Load file… <input type="file" id="fileInput" accept=".json" style="display:none">
+          </label>
+          <span id="fileName" class="text-muted small ms-2"></span>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+        <button type="button" class="btn btn-primary btn-sm" id="btnDoImport">Import</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ MODAL: Export ═══ -->
+<div class="modal fade" id="modalExport" tabindex="-1">
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Export JSON</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <textarea id="exportBody" class="form-control" rows="14" readonly></textarea>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+        <button type="button" class="btn btn-primary btn-sm" id="btnCopyExport">Copy to clipboard</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ MODAL: Properties ═══ -->
+<div class="modal fade" id="modalProps" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="propTitle">Properties</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div class="input-group mb-3">
+          <span class="input-group-text">name</span>
+          <input type="text" class="form-control" id="propName">
+        </div>
+        <div id="propExchangeType" style="display:none">
+          <label class="form-label small text-muted">Exchange type</label>
+          <div class="d-flex gap-2" id="exchTypeBtns">
+            <button class="btn btn-sm btn-outline-warning exch-type-btn" data-val="0">direct</button>
+            <button class="btn btn-sm btn-outline-warning exch-type-btn" data-val="1">fanout</button>
+            <button class="btn btn-sm btn-outline-warning exch-type-btn" data-val="2">topic</button>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+        <button type="button" class="btn btn-primary btn-sm" id="btnSaveProps">Save</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ MODAL: Binding key ═══ -->
+<div class="modal fade" id="modalBinding" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Binding routing key</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div class="input-group">
+          <span class="input-group-text">routing key</span>
+          <input type="text" class="form-control" id="bindingKey">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+        <button type="button" class="btn btn-primary btn-sm" id="btnSaveBinding">Save</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ MODAL: Help ═══ -->
+<div class="modal fade" id="modalHelp" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Help</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body small">
+        <table class="table table-sm table-dark table-borderless">
+          <tr><td><strong>Create node</strong></td><td>Double-click on empty canvas space</td></tr>
+          <tr><td><strong>Delete node</strong></td><td>Double-click the node</td></tr>
+          <tr><td><strong>Move node</strong></td><td>Drag from the centre of the node</td></tr>
+          <tr><td><strong>Create binding</strong></td><td>Drag from the outer ring of a node to a target</td></tr>
+          <tr><td><strong>Delete binding</strong></td><td>Double-click a binding line</td></tr>
+          <tr><td><strong>Edit name / key</strong></td><td>Click the node or binding label</td></tr>
+          <tr><td><strong>Send message</strong></td><td>Shift + click a producer</td></tr>
+          <tr><td><strong>Pan</strong></td><td>Drag empty canvas or use middle-click drag</td></tr>
+          <tr><td><strong>Zoom</strong></td><td>Scroll wheel, or +/− buttons</td></tr>
+          <tr><td><strong>Fit view</strong></td><td>Fit button or ⊡</td></tr>
+          <tr><td><strong>Import broker defs</strong></td><td>Import → paste or load RabbitMQ JSON</td></tr>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
 <script>
-//
-// INITIALIZE
-//
-var debug;
+// ═══════════════════════════════════════════════════════════
+// CONSTANTS & STATE
+// ═══════════════════════════════════════════════════════════
+const RADIUS = 40;
+const EXCHANGE_TYPES = ['direct', 'fanout', 'topic'];
 
-var radius = 40;
+let config = { exchanges:[], queues:[], producers:[], consumers:[], bindings:[] };
+let uid = (() => { let id = 0; return (n) => { if (n !== undefined) id = n; return id++; }; })();
+let currentType = 'consumer';
+let startNode = null;
+let endNode = null;
+let editTarget = null; // for modals
 
-function showalert(message,alerttype) {
- $('#alert').show().append('<div id="alertdiv" class="alert ' +  alerttype + '"><a class="close" data-dismiss="alert">×</a><span>'+message+'</span></div>')
- setTimeout(function() { // this will automatically close the alert and remove this if the users doesnt close it in 5 secs
-   $("#alertdiv").remove();
-   $('#alert').hide()
- }, 3000);
+// ═══════════════════════════════════════════════════════════
+// D3 SETUP
+// ═══════════════════════════════════════════════════════════
+const svg = d3.select('#svg');
+const root = svg.select('#root');
+const bindingsLayer = root.select('#bindings-layer');
+const nodesLayer = root.select('#nodes-layer');
+
+// Zoom behaviour (D3 v7)
+const zoom = d3.zoom()
+  .scaleExtent([0.1, 4])
+  .filter(event => {
+    // Disable zoom on dblclick — we use dblclick to create nodes
+    if (event.type === 'dblclick') return false;
+    // Allow zoom on wheel
+    if (event.type === 'wheel') return true;
+    // Allow pan only when dragging the SVG background, not nodes
+    if (event.type === 'mousedown') return event.target === svg.node() || event.target.tagName === 'svg';
+    return true;
+  })
+  .on('zoom', (event) => {
+    root.attr('transform', event.transform);
+  });
+
+svg.call(zoom);
+
+// Dragline (temporary link while creating bindings)
+const dragline = svg.select('#root').append('path')
+  .attr('class', 'dragline')
+  .attr('d', 'M0,0L0,0')
+  .style('display', 'none');
+
+// ═══════════════════════════════════════════════════════════
+// TOAST
+// ═══════════════════════════════════════════════════════════
+function toast(msg, isError = false) {
+  const area = document.getElementById('toast-area');
+  const el = document.createElement('div');
+  el.className = 'toast-msg' + (isError ? ' error' : '');
+  el.textContent = msg;
+  area.appendChild(el);
+  setTimeout(() => el.remove(), 3100);
 }
 
-var svg = d3.select('svg');
+// ═══════════════════════════════════════════════════════════
+// FIT TO SCREEN
+// ═══════════════════════════════════════════════════════════
+function fitToScreen() {
+  const all = [...config.exchanges, ...config.queues, ...config.producers, ...config.consumers];
+  if (all.length === 0) return;
 
-// Add arrow heads to bindings indicating direction
+  const svgEl = svg.node();
+  const W = svgEl.clientWidth  || 800;
+  const H = svgEl.clientHeight || 600;
+  const pad = 80;
 
-svg.append('svg:defs')
-.append('svg:marker')
-.attr('id', 'end-arrow')
-.attr('viewBox', '0 -5 10 10')
-// refX value is currently a hacky workaround to put the arrow head at the right point on the link path
-// if the radius of the node circles is increased or decreased, this will put the arrow in the wrong spot
-.attr('refX', radius+8)
-.attr('markerWidth', 6)
-.attr('markerHeight', 6)
-.attr('orient', 'auto')
-.append('svg:path')
-.attr('d', 'M0,-5L10,0L0,5')
-.attr('fill', '#666');
+  const xs = all.map(d => d.x);
+  const ys = all.map(d => d.y);
+  const minX = Math.min(...xs) - RADIUS;
+  const maxX = Math.max(...xs) + RADIUS;
+  const minY = Math.min(...ys) - RADIUS;
+  const maxY = Math.max(...ys) + RADIUS;
 
-//
-// DEFINE DATA
-//
+  const bW = maxX - minX || 1;
+  const bH = maxY - minY || 1;
+  const scale = Math.min((W - pad*2) / bW, (H - pad*2) / bH, 2);
+  const tx = (W - bW * scale) / 2 - minX * scale;
+  const ty = (H - bH * scale) / 2 - minY * scale;
 
-// Sequence generator
-var uid = (function(){var id=0;return function(){if(arguments[0] !== undefined)id=arguments[0];return id++;}})();
-
-var example_sim = '{"exchanges": [{"name": "exchange1", "type": 1, "x": 300, "y": 120 },{"name": "exchange2", "type": 0, "x": 300, "y": 320 }], "queues": [{"name": "queue1", "x": 500, "y": 70 },{"name": "queue2", "x": 500, "y": 170 },{"name": "queue3", "x": 500, "y": 320 },{"name": "queue4", "x": 500, "y": 420 } ], "bindings": [{"source": "exchange1", "vhost": "myvhost", "destination": "queue1", "destination_type": "queue", "routing_key": "mykey", "arguments": [] },{"source": "exchange1", "vhost": "myvhost", "destination": "queue2", "destination_type": "queue", "routing_key": "mykey", "arguments": [] },{"source": "exchange2", "vhost": "myvhost", "destination": "queue3", "destination_type": "queue", "routing_key": "key1", "arguments": [] },{"source": "exchange2", "vhost": "myvhost", "destination": "queue4", "destination_type": "queue", "routing_key": "key2", "arguments": [] } ], "producers": [{"name": "producer1", "x": 100, "y": 120, "interval": 10, "publish": {"to": "exchange1", "payload": "mypayload", "routing_key": "myroutingkey"}},{"name": "producer2", "x": 100, "y": 320, "interval": 10, "publish": {"to": "exchange2", "payload": "mypayload", "routing_key": "key1"}} ], "consumers": [ {"name": "consumer1", "x": 700, "y": 120, "consume": "queue1"},{"name": "consumer2", "x": 700, "y": 320, "consume": "queue1"},{"name": "consumer3", "x": 800, "y": 120, "consume": "queue2"},{"name": "consumer4", "x": 800, "y": 220, "consume": "queue2"},{"name": "consumer5", "x": 800, "y": 320, "consume": "queue2"} ], "advanced_mode": false }';
-
-var example_mq = '{"exchanges": [{"name": "topic.exch", "type": "2", "x": 299, "y": 297, "resource_type": "exchange", "id": 1 } ], "queues": [{"name": "queue.one", "x": 516, "y": 119, "resource_type": "queue", "id": 2, "messages": ["34", "35", "36", "37", "38"], "totalConsumers": 2, "lastConsumer": 1 }, {"name": "queue.two", "x": 521, "y": 297, "resource_type": "queue", "id": 3, "messages": ["34", "35", "36", "37", "38", "39", "40", "41", "42", "43", "44", "45"], "totalConsumers": 1, "lastConsumer": 0 } ], "bindings": [{"source": 1, "vhost": "demo", "destination": 3, "destination_type": "queue", "routing_key": "producer.*", "arguments": [], "resource_type": "binding", "id": 5, "source_type": "exchange"}, {"source": 1, "vhost": "demo", "destination": 2, "destination_type": "queue", "routing_key": "producer.one", "arguments": [], "resource_type": "binding", "id": 7, "source_type": "exchange"}, {"source": 8, "vhost": "default", "source_type": "producer", "destination": 1, "destination_type": "exchange", "id": 16, "routing_key": "di.usr.one", "arguments": [] }, {"source": 9, "vhost": "default", "source_type": "producer", "destination": 1, "destination_type": "exchange", "id": 17, "routing_key": "di.usr.two", "arguments": [] } ], "producers": [{"name": "producer.one", "x": 157, "y": 152, "interval": 5, "publish": {"to": 1, "payload": "one", "routing_key": "di.usr.one"}, "resource_type": "producer", "id": 8 }, {"name": "producer.two", "x": 151, "y": 396, "interval": 5, "publish": {"to": 1, "payload": "two", "routing_key": "di.usr.two"}, "resource_type": "producer", "id": 9 } ], "consumers": [] }'
-
-var example_te = '{"exchanges": [{"name": "topic.exch", "type": "2", "x": 299, "y": 297, "resource_type": "exchange", "id": 1 } ], "queues": [{"name": "queue.one", "x": 516, "y": 119, "resource_type": "queue", "id": 2, "messages": [], "totalConsumers": 2, "lastConsumer": 1 }, {"name": "queue.two", "x": 521, "y": 297, "resource_type": "queue", "id": 3, "messages": [], "totalConsumers": 1, "lastConsumer": 0 }, {"name": "queue.three", "x": 533, "y": 468, "resource_type": "queue", "id": 4, "messages": [], "totalConsumers": 1, "lastConsumer": 0 } ], "bindings": [{"source": 1, "vhost": "demo", "destination": 3, "destination_type": "queue", "routing_key": "producer.*", "arguments": [], "resource_type": "binding", "id": 5, "source_type": "exchange"}, {"source": 1, "vhost": "demo", "destination": 4, "destination_type": "queue", "routing_key": "#two", "arguments": [], "resource_type": "binding", "id": 6, "source_type": "exchange"}, {"source": 1, "vhost": "demo", "destination": 2, "destination_type": "queue", "routing_key": "producer.one", "arguments": [], "resource_type": "binding", "id": 7, "source_type": "exchange"}, {"source": 2, "vhost": "default", "source_type": "queue", "destination": 10, "destination_type": "consumer", "id": 13, "routing_key": null, "arguments": [] }, {"source": 3, "vhost": "default", "source_type": "queue", "destination": 11, "destination_type": "consumer", "id": 14, "routing_key": null, "arguments": [] }, {"source": 4, "vhost": "default", "source_type": "queue", "destination": 12, "destination_type": "consumer", "id": 15, "routing_key": null, "arguments": [] }, {"source": 8, "vhost": "default", "source_type": "producer", "destination": 1, "destination_type": "exchange", "id": 16, "routing_key": "di.usr.one", "arguments": [] }, {"source": 9, "vhost": "default", "source_type": "producer", "destination": 1, "destination_type": "exchange", "id": 17, "routing_key": "di.usr.two", "arguments": [] }, {"source": 2, "vhost": "demo", "destination": 32, "destination_type": "consumer", "routing_key": "key", "arguments": [], "id": 33, "source_type": "queue"} ], "producers": [{"name": "producer.one", "x": 157, "y": 152, "interval": 5, "publish": {"to": 1, "payload": "one", "routing_key": "di.usr.one"}, "resource_type": "producer", "id": 8 }, {"name": "producer.two", "x": 151, "y": 396, "interval": 5, "publish": {"to": 1, "payload": "two", "routing_key": "di.usr.two"}, "resource_type": "producer", "id": 9 } ], "consumers": [{"name": "app.one.a", "x": 856, "y": 73, "consume": 2, "resource_type": "consumer", "id": 10 }, {"name": "app.two", "x": 860, "y": 299, "consume": 3, "resource_type": "consumer", "id": 11 }, {"name": "app.three", "x": 861, "y": 472, "consume": 4, "resource_type": "consumer", "id": 12 }, {"name": "app.one.b", "resource_type": "consumer", "id": 32, "type": 0, "x": 856, "y": 181 } ] }';
-
-var example_fe = '{"exchanges": [{"name": "fanout.exch", "type": "1", "x": 299, "y": 297, "resource_type": "exchange", "id": 1 } ], "queues": [{"name": "queue.one", "x": 516, "y": 119, "resource_type": "queue", "id": 2, "messages": [], "totalConsumers": 2, "lastConsumer": 0 }, {"name": "queue.two", "x": 521, "y": 297, "resource_type": "queue", "id": 3, "messages": [], "totalConsumers": 1, "lastConsumer": 0 }, {"name": "queue.three", "x": 533, "y": 468, "resource_type": "queue", "id": 4, "messages": [], "totalConsumers": 1, "lastConsumer": 0 } ], "bindings": [{"source": 1, "vhost": "demo", "destination": 3, "destination_type": "queue", "routing_key": "producer.two", "arguments": [], "resource_type": "binding", "id": 5, "source_type": "exchange"}, {"source": 1, "vhost": "demo", "destination": 4, "destination_type": "queue", "routing_key": "producer.*", "arguments": [], "resource_type": "binding", "id": 6, "source_type": "exchange"}, {"source": 1, "vhost": "demo", "destination": 2, "destination_type": "queue", "routing_key": "producer.one", "arguments": [], "resource_type": "binding", "id": 7, "source_type": "exchange"}, {"source": 2, "vhost": "default", "source_type": "queue", "destination": 10, "destination_type": "consumer", "id": 13, "routing_key": null, "arguments": [] }, {"source": 3, "vhost": "default", "source_type": "queue", "destination": 11, "destination_type": "consumer", "id": 14, "routing_key": null, "arguments": [] }, {"source": 4, "vhost": "default", "source_type": "queue", "destination": 12, "destination_type": "consumer", "id": 15, "routing_key": null, "arguments": [] }, {"source": 8, "vhost": "default", "source_type": "producer", "destination": 1, "destination_type": "exchange", "id": 16, "routing_key": "di.usr.one", "arguments": [] }, {"source": 9, "vhost": "default", "source_type": "producer", "destination": 1, "destination_type": "exchange", "id": 17, "routing_key": "di.usr.two", "arguments": [] }, {"source": 2, "vhost": "demo", "destination": 32, "destination_type": "consumer", "routing_key": "key", "arguments": [], "id": 33, "source_type": "queue"} ], "producers": [{"name": "producer.one", "x": 157, "y": 152, "interval": 5, "publish": {"to": 1, "payload": "one", "routing_key": "di.usr.one"}, "resource_type": "producer", "id": 8 }, {"name": "producer.two", "x": 151, "y": 397, "interval": 5, "publish": {"to": 1, "payload": "two", "routing_key": "di.usr.two"}, "resource_type": "producer", "id": 9 } ], "consumers": [{"name": "app.one.a", "x": 856, "y": 73, "consume": 2, "resource_type": "consumer", "id": 10 }, {"name": "app.two", "x": 860, "y": 299, "consume": 3, "resource_type": "consumer", "id": 11 }, {"name": "app.three", "x": 861, "y": 472, "consume": 4, "resource_type": "consumer", "id": 12 }, {"name": "app.one.b", "resource_type": "consumer", "id": 32, "type": 0, "x": 856, "y": 181 } ] }';
-
-var example_de = '{"exchanges": [{"name": "direct.exch", "type": "0", "x": 299, "y": 297, "resource_type": "exchange", "id": 1 } ], "queues": [{"name": "queue.one", "x": 516, "y": 119, "resource_type": "queue", "id": 2, "messages": [], "totalConsumers": 2, "lastConsumer": 1 }, {"name": "queue.two", "x": 521, "y": 297, "resource_type": "queue", "id": 3, "messages": [], "totalConsumers": 1, "lastConsumer": 0 }, {"name": "queue.three", "x": 533, "y": 468, "resource_type": "queue", "id": 4, "messages": [], "totalConsumers": 1, "lastConsumer": 0 } ], "bindings": [{"source": 1, "vhost": "demo", "destination": 3, "destination_type": "queue", "routing_key": "producer.two", "arguments": [], "resource_type": "binding", "id": 5, "source_type": "exchange"}, {"source": 1, "vhost": "demo", "destination": 4, "destination_type": "queue", "routing_key": "producer.*", "arguments": [], "resource_type": "binding", "id": 6, "source_type": "exchange"}, {"source": 1, "vhost": "demo", "destination": 2, "destination_type": "queue", "routing_key": "producer.one", "arguments": [], "resource_type": "binding", "id": 7, "source_type": "exchange"}, {"source": 2, "vhost": "default", "source_type": "queue", "destination": 10, "destination_type": "consumer", "id": 13, "routing_key": null, "arguments": [] }, {"source": 3, "vhost": "default", "source_type": "queue", "destination": 11, "destination_type": "consumer", "id": 14, "routing_key": null, "arguments": [] }, {"source": 4, "vhost": "default", "source_type": "queue", "destination": 12, "destination_type": "consumer", "id": 15, "routing_key": null, "arguments": [] }, {"source": 8, "vhost": "default", "source_type": "producer", "destination": 1, "destination_type": "exchange", "id": 16, "routing_key": "di.usr.one", "arguments": [] }, {"source": 9, "vhost": "default", "source_type": "producer", "destination": 1, "destination_type": "exchange", "id": 17, "routing_key": "di.usr.two", "arguments": [] }, {"source": 2, "vhost": "demo", "destination": 32, "destination_type": "consumer", "routing_key": "key", "arguments": [], "id": 33, "source_type": "queue"} ], "producers": [{"name": "producer.one", "x": 157, "y": 152, "interval": 5, "publish": {"to": 1, "payload": "one", "routing_key": "di.usr.one"}, "resource_type": "producer", "id": 8 }, {"name": "producer.two", "x": 151, "y": 397, "interval": 5, "publish": {"to": 1, "payload": "two", "routing_key": "di.usr.two"}, "resource_type": "producer", "id": 9 } ], "consumers": [{"name": "app.one.a", "x": 856, "y": 73, "consume": 2, "resource_type": "consumer", "id": 10 }, {"name": "app.two", "x": 860, "y": 299, "consume": 3, "resource_type": "consumer", "id": 11 }, {"name": "app.three", "x": 861, "y": 472, "consume": 4, "resource_type": "consumer", "id": 12 }, {"name": "app.one.b", "resource_type": "consumer", "id": 32, "type": 0, "x": 856, "y": 181 } ] }';
-
-var default_config = '{"exchanges": [{"name": "topic.exch", "type": "2", "x": 299, "y": 297, "resource_type": "exchange", "id": 1 } ], "queues": [{"name": "queue.one", "x": 516, "y": 119, "resource_type": "queue", "id": 2, "messages": [], "totalConsumers": 2, "lastConsumer": 1 }, {"name": "queue.two", "x": 521, "y": 297, "resource_type": "queue", "id": 3, "messages": [], "totalConsumers": 1, "lastConsumer": 0 }, {"name": "queue.three", "x": 533, "y": 468, "resource_type": "queue", "id": 4, "messages": [], "totalConsumers": 1, "lastConsumer": 0 } ], "bindings": [{"source": 1, "vhost": "demo", "destination": 3, "destination_type": "queue", "routing_key": "producer.*", "arguments": [], "resource_type": "binding", "id": 5, "source_type": "exchange"}, {"source": 1, "vhost": "demo", "destination": 4, "destination_type": "queue", "routing_key": "#two", "arguments": [], "resource_type": "binding", "id": 6, "source_type": "exchange"}, {"source": 1, "vhost": "demo", "destination": 2, "destination_type": "queue", "routing_key": "producer.one", "arguments": [], "resource_type": "binding", "id": 7, "source_type": "exchange"}, {"source": 2, "vhost": "default", "source_type": "queue", "destination": 10, "destination_type": "consumer", "id": 13, "routing_key": null, "arguments": [] }, {"source": 3, "vhost": "default", "source_type": "queue", "destination": 11, "destination_type": "consumer", "id": 14, "routing_key": null, "arguments": [] }, {"source": 4, "vhost": "default", "source_type": "queue", "destination": 12, "destination_type": "consumer", "id": 15, "routing_key": null, "arguments": [] }, {"source": 8, "vhost": "default", "source_type": "producer", "destination": 1, "destination_type": "exchange", "id": 16, "routing_key": "di.usr.one", "arguments": [] }, {"source": 9, "vhost": "default", "source_type": "producer", "destination": 1, "destination_type": "exchange", "id": 17, "routing_key": "di.usr.two", "arguments": [] }, {"source": 2, "vhost": "demo", "destination": 32, "destination_type": "consumer", "routing_key": "key", "arguments": [], "id": 33, "source_type": "queue"} ], "producers": [{"name": "producer.one", "x": 157, "y": 152, "interval": 5, "publish": {"to": 1, "payload": "one", "routing_key": "di.usr.one"}, "resource_type": "producer", "id": 8 }, {"name": "producer.two", "x": 151, "y": 396, "interval": 5, "publish": {"to": 1, "payload": "two", "routing_key": "di.usr.two"}, "resource_type": "producer", "id": 9 } ], "consumers": [{"name": "app.one.a", "x": 856, "y": 73, "consume": 2, "resource_type": "consumer", "id": 10 }, {"name": "app.two", "x": 860, "y": 299, "consume": 3, "resource_type": "consumer", "id": 11 }, {"name": "app.three", "x": 861, "y": 472, "consume": 4, "resource_type": "consumer", "id": 12 }, {"name": "app.one.b", "resource_type": "consumer", "id": 32, "type": 0, "x": 856, "y": 181 } ] }'
-
-var clear = '{"exchanges":[],"queues":[],"bindings":[],"producers":[],"consumers":[]}'
-
-// this is to track nodes when creating links
-// needs to be global as it is used by multiple event handlers
-var startNode;
-var endNode;
-var exchangeType = ["direct","fanout","topic"];
-var config;
-
-// Restore sequence generator on import to avoid id collision
-function setUID() {
-	var max = []
-	d3.keys(config).forEach(function(k){
-		if (typeof(config[k]) === "object") {
-			config[k].forEach(function(o) {
-				max.push(o.id);
-			})
-		}});
-	uid(Math.max.apply(null,max));
-}
-// Convert simulator JSON
-
-function convertJSON() {
-	// Add a unique ID to each object type
-	d3.keys(config).forEach(function(k){
-		if (typeof(config[k]) === "object") {
-			config[k].forEach(function(o) {
-				o.resource_type = k.slice(0,-1);
-				o.id = uid();
-			})
-		}});
-
-	// Add new attribute to queue objects to allow for message storage
-	config.queues.forEach(function(o) {
-		o.messages = [];
-	})
-
-	// Update binding references to point to IDs
-	config.bindings.forEach(function(d){
-		type = d.destination_type + "s";
-		destination = config[type].filter(function (obj) { 
-			return obj.name === d.destination;
-		});
-		source = config["exchanges"].filter(function (obj) { 
-			return obj.name === d.source;
-		});
-		d.destination = destination[0].id;
-		d.source = source[0].id;
-		d.source_type = "exchange";
-	});
-
-	// Translate consumer details into bindings
-	config.consumers.forEach(function(d){
-		var source = config.queues.filter(function (obj) {
-			return obj.name === d.consume;
-		});
-		d.consume = source[0].id;
-		var bind = { source: d.consume, vhost: "default", source_type: "queue", destination: d.id, destination_type: "consumer", id: uid(), routing_key: null, arguments: [] }
-		config.bindings.push(bind);
-	});
-
-	// Translate producer details into bindings
-
-	config.producers.forEach(function(d){
-		var destination = config.exchanges.filter(function (obj) {
-			return obj.name === d.publish.to;
-		});
-		d.publish.to = destination[0].id;
-		var bind = { source: d.id, vhost: "default", source_type: "producer", destination: d.publish.to, destination_type: "exchange", id: uid(), routing_key: d.publish.routing_key, arguments: [] }
-		config.bindings.push(bind);
-	});
-	// remove this key as this is what we're using to identify RabbitMQ Simulator JSON
-	// if we don't remove this then native exports won't import properly
-	delete config.advanced_mode;
+  svg.transition().duration(500)
+    .call(zoom.transform, d3.zoomIdentity.translate(tx, ty).scale(scale));
 }
 
-
-//
-// Prototypes
-//
-
-// Add method to move objects to the top of the SVG Z
-d3.selection.prototype.moveToFront = function() { 
-	return this.each(function() { 
-		this.parentNode.appendChild(this); 
-	}); 
+// ═══════════════════════════════════════════════════════════
+// UID RESTORE
+// ═══════════════════════════════════════════════════════════
+function restoreUID() {
+  const all = [...config.exchanges, ...config.queues, ...config.producers, ...config.consumers, ...config.bindings];
+  const maxId = all.reduce((m, o) => Math.max(m, o.id || 0), 0);
+  uid(maxId + 1);
 }
 
-
-
-//
-// SELECTORS
-//
-
-function getAllResources(resourceType) {
-	return svg.selectAll("g." + resourceType).data(config[resourceType], function(d) {return d.id;});
+// ═══════════════════════════════════════════════════════════
+// BROKER DEFINITION IMPORT
+// Converts the official RabbitMQ export format (rabbit_mybroker.json)
+// into the internal visualizer format.
+// ═══════════════════════════════════════════════════════════
+function isBrokerDefinition(obj) {
+  // Broker defs have string-named exchanges/queues, no resource_type on items
+  // They also usually have rabbitmq_version or product_name at root level
+  // or the items lack x/y coordinates
+  if (obj.rabbitmq_version || obj.product_name || obj.rabbitmq_definition_format) return true;
+  // Secondary heuristic: exchanges exist and first item has no resource_type
+  if (Array.isArray(obj.exchanges) && obj.exchanges.length > 0 && !obj.exchanges[0].resource_type) return true;
+  if (Array.isArray(obj.queues)    && obj.queues.length    > 0 && !obj.queues[0].resource_type)    return true;
+  return false;
 }
 
-function getAllBindings(resourceType) {
-	return svg.selectAll("g." + resourceType).data(config[resourceType], function(d) {return d.id;});
+function exchangeTypeIndex(typeStr) {
+  if (!typeStr) return 0;
+  const t = String(typeStr).toLowerCase();
+  if (t === 'fanout') return 1;
+  if (t === 'topic')  return 2;
+  return 0; // direct / headers / default
 }
 
-//
-// ATTRIBUTE SETTERS
-//
+function autoLayout(nodes, cols, spacingX, spacingY, offsetX, offsetY) {
+  nodes.forEach((n, i) => {
+    n.x = offsetX + (i % cols) * spacingX;
+    n.y = offsetY + Math.floor(i / cols) * spacingY;
+  });
+}
 
-function setPos() {
-		// set the x and y on the group (even though it doesn't do anything) 
-		// to allow for easier selection by the drag function
-		// Translate is what is doing the actual positioning
-		this.attr("transform", function (d) { return "translate(" + [d.x, d.y] + ")"; })
-		.attr("x", function (d) {return 100*d.id})
-		.attr("y", function (d) {return 100*d.id})
-	}
+function convertBrokerDefinition(raw) {
+  // Start fresh
+  config = { exchanges:[], queues:[], producers:[], consumers:[], bindings:[] };
+  uid(0);
 
-	function setTextAttrShadow() {
-		this.text(function(d){
-			if (d.resource_type === "queue" && d.messages && d.messages.length > 0) {
-				return "[ " + d.messages.length + " ]";
-			} else {
-				return d.name
-			}
-		})
-		.attr('class','shadow')
-		.attr('text-anchor', 'middle')
-		.attr('y', 4)
-	}
+  // Map from name → id for binding resolution
+  const exchangeMap = {}; // name → id
+  const queueMap    = {}; // name → id
 
-	function setTextAttr() {
-		this.text(function(d){
-			if (d.resource_type === "queue" && d.messages && d.messages.length > 0) {
-				return "[ " + d.messages.length + " ]";
-			} else {
-				return d.name
-			}
-		})
-		.attr('class','normal')
-		.attr('text-anchor', 'middle')
-		.attr('y', 4)
-		.on("click", function (d) {
-			if (d3.event.shiftKey) {
-        			return;
-        		}
-			if (d.resource_type === "exchange") {
-				$('#' + exchangeType[d.type]).button('toggle');
-				$("#exchangetype").show();
-				d3.select("#exchangetype").selectAll("input").attr("uid",d.id).attr("restype",d.resource_type);
-				$('exchangetype').text(d.resource_type + " properties for: " + d.name);
-			} else {
-				$("#exchangetype").hide();
-			}
-			d3.event.stopPropagation();
-			d3.select("#properties").classed("hidden",false).property('value',d.name).attr('uid', d.id);
-			$('.input-group-addon').text("name");
-			$('.modal-title').text(d.resource_type + " properties for: " + d.name);
-			$('#objProp').modal('toggle');
-		})
-		.on("mousedown", function (d) {
-			d3.event.stopPropagation();
-		})
-		.on("dblclick", function (d) {
-			d3.event.stopPropagation();	
-		});
-	}
+  // Exchanges (skip default '' exchange)
+  (raw.exchanges || []).forEach(ex => {
+    if (ex.name === '') return; // skip the default exchange
+    const id = uid();
+    exchangeMap[ex.name] = id;
+    config.exchanges.push({
+      id,
+      resource_type: 'exchange',
+      name: ex.name,
+      type: exchangeTypeIndex(ex.type),
+      durable: ex.durable,
+      x: 0, y: 0 // layout below
+    });
+  });
 
-	var drag = d3.behavior.drag()
-	.on("drag", function(d,i) {
-		if (startNode) { return; }
-		d.x += d3.event.dx;
-		d.y += d3.event.dy;
-		d3.select("#uid" + d.id).attr("transform", "translate(" + [ d.x,d.y ] + ")")
-		.attr("x", d.x)
-		.attr("y", d.y);
-				// keep the links updated while dragging
-				bindingUpdate();
-				//d3.event.stopPropagation();
-			})
-	.on("dragend", function () {
-		linkIndicator.classed('hidden', true);
-		function createBinding(source,destination) {
-			config.bindings.push({
-				source: source.id, 
-				vhost:"demo",
-				destination: destination.id,
-				destination_type: destination.resource_type,
-				routing_key: "key",
-				arguments: [],
-				id: uid(),
-				source_type: source.resource_type
-			});
-		}
-		if (startNode && endNode) {
-			dType = endNode.resource_type;
-			sType = startNode.resource_type;
-			if (sType === "queue" &&  dType === "exchange") {
-				createBinding(endNode,startNode);
-			} else if (sType === "exchange" && dType === "exchange") {
-				createBinding(startNode,endNode);
-			} else if (sType === "producer" && dType === "exchange") {
-				createBinding(startNode,endNode);
-			} else if (sType === "consumer" && dType === "queue") {
-				var binds = config.bindings.filter(function(d){return d.source === endNode.id}).length;
-				createBinding(endNode,startNode);
-				if ( endNode.messages.length > 0 && binds < 1 ) {
-					for(var i = 0; i<endNode.messages.length;i++){
-          			// 
-          			(function(i,endNode) {
-          				setTimeout( function() { 
-          					queueMessages(i,endNode)
-          				}, 1000 * i + 500)
-          			})(i,endNode);
-          		}
-          	}
-          } else { showalert("<strong>Error:</strong> Unable to create bindings from " + sType + "s to " + dType + "s","alert-danger"); }
-          // Redraw binds
-          bindingAppend();
-        }
-        startNode = undefined;
+  // Queues
+  (raw.queues || []).forEach(q => {
+    const id = uid();
+    queueMap[q.name] = id;
+    config.queues.push({
+      id,
+      resource_type: 'queue',
+      name: q.name,
+      durable: q.durable,
+      arguments: q.arguments || {},
+      messages: [],
+      totalConsumers: 0,
+      lastConsumer: 0,
+      x: 0, y: 0
+    });
+  });
+
+  // Bindings (exchange → queue only; skip queue→queue or other)
+  (raw.bindings || []).forEach(b => {
+    const srcId  = exchangeMap[b.source];
+    let   dstId  = null;
+    let   dstType = b.destination_type || 'queue';
+
+    if (dstType === 'queue')    dstId = queueMap[b.destination];
+    if (dstType === 'exchange') dstId = exchangeMap[b.destination];
+
+    if (srcId === undefined || dstId === undefined) return; // unresolved
+
+    config.bindings.push({
+      id: uid(),
+      resource_type: 'binding',
+      source: srcId,
+      source_type: 'exchange',
+      destination: dstId,
+      destination_type: dstType,
+      routing_key: b.routing_key || '',
+      vhost: b.vhost || '/',
+      arguments: b.arguments || {}
+    });
+  });
+
+  // Auto-layout: exchanges in centre column, queues to the right
+  const svgEl = document.getElementById('svg');
+  const W = svgEl.clientWidth  || 900;
+  const H = svgEl.clientHeight || 600;
+  const cx = W * 0.4;
+  const qx = W * 0.72;
+
+  const exCount = config.exchanges.length;
+  const qCount  = config.queues.length;
+
+  const exSpacing = Math.min(130, (H - 120) / Math.max(exCount, 1));
+  const qSpacing  = Math.min(110, (H - 120) / Math.max(qCount,  1));
+
+  const exStartY = (H - exSpacing * (exCount - 1)) / 2;
+  const qStartY  = (H - qSpacing  * (qCount  - 1)) / 2;
+
+  config.exchanges.forEach((e, i) => { e.x = cx; e.y = exStartY + i * exSpacing; });
+  config.queues.forEach(   (q, i) => { q.x = qx; q.y = qStartY  + i * qSpacing;  });
+}
+
+// ═══════════════════════════════════════════════════════════
+// SIMULATOR FORMAT IMPORT (original tool format)
+// ═══════════════════════════════════════════════════════════
+function convertSimulatorFormat(raw) {
+  // Add resource_type and id if missing
+  ['exchanges','queues','producers','consumers'].forEach(k => {
+    (raw[k] || []).forEach(o => {
+      if (!o.resource_type) o.resource_type = k.slice(0, -1);
+      if (o.id === undefined) o.id = uid();
+    });
+  });
+  (raw.queues || []).forEach(q => { if (!q.messages) q.messages = []; });
+
+  // Resolve string names → ids in bindings
+  (raw.bindings || []).forEach(b => {
+    if (typeof b.destination === 'string') {
+      const dType = (b.destination_type || 'queue') + 's';
+      const found = (raw[dType] || []).find(o => o.name === b.destination);
+      if (found) b.destination = found.id;
+    }
+    if (typeof b.source === 'string') {
+      const found = (raw.exchanges || []).find(o => o.name === b.source);
+      if (found) { b.source = found.id; b.source_type = 'exchange'; }
+    }
+    if (!b.id) b.id = uid();
+  });
+
+  // Translate consumer.consume → binding
+  (raw.consumers || []).forEach(c => {
+    if (typeof c.consume === 'string') {
+      const q = (raw.queues || []).find(o => o.name === c.consume);
+      if (q) c.consume = q.id;
+    }
+    if (c.consume !== undefined) {
+      // Check binding doesn't already exist
+      const exists = (raw.bindings || []).some(b => b.source === c.consume && b.destination === c.id);
+      if (!exists) {
+        raw.bindings.push({ id: uid(), source: c.consume, source_type: 'queue', destination: c.id, destination_type: 'consumer', routing_key: null, arguments: [], vhost: 'default' });
+      }
+    }
+  });
+
+  // Translate producer.publish.to → binding
+  (raw.producers || []).forEach(p => {
+    if (p.publish && typeof p.publish.to === 'string') {
+      const ex = (raw.exchanges || []).find(o => o.name === p.publish.to);
+      if (ex) p.publish.to = ex.id;
+    }
+    if (p.publish && p.publish.to !== undefined) {
+      const exists = (raw.bindings || []).some(b => b.source === p.id && b.destination === p.publish.to);
+      if (!exists) {
+        raw.bindings.push({ id: uid(), source: p.id, source_type: 'producer', destination: p.publish.to, destination_type: 'exchange', routing_key: p.publish.routing_key || null, arguments: [], vhost: 'default' });
+      }
+    }
+  });
+
+  delete raw.advanced_mode;
+  config = raw;
+}
+
+// ═══════════════════════════════════════════════════════════
+// FIND NODE DATA BY ID
+// ═══════════════════════════════════════════════════════════
+function findNode(id) {
+  for (const k of ['exchanges','queues','producers','consumers']) {
+    const found = config[k].find(d => d.id === id);
+    if (found) return found;
+  }
+  return null;
+}
+
+// ═══════════════════════════════════════════════════════════
+// DRAW BINDING PATH
+// ═══════════════════════════════════════════════════════════
+function bindingPath(d) {
+  const src = findNode(d.source);
+  const dst = findNode(d.destination);
+  if (!src || !dst) return 'M0,0L0,0';
+  // Slight curve when source and destination are close horizontally
+  const dx = dst.x - src.x, dy = dst.y - src.y;
+  const mx = (src.x + dst.x) / 2;
+  const my = (src.y + dst.y) / 2;
+  // Offset perpendicular to line for readability when overlapping
+  const len = Math.sqrt(dx*dx + dy*dy) || 1;
+  const offset = len < 10 ? 40 : 0;
+  const cx = mx - (dy / len) * offset;
+  const cy = my + (dx / len) * offset;
+  if (offset) return `M${src.x},${src.y} Q${cx},${cy} ${dst.x},${dst.y}`;
+  return `M${src.x},${src.y}L${dst.x},${dst.y}`;
+}
+
+// ═══════════════════════════════════════════════════════════
+// RENDER
+// ═══════════════════════════════════════════════════════════
+function render() {
+  renderBindings();
+  renderNodes();
+}
+
+function renderBindings() {
+  const sel = bindingsLayer.selectAll('g.binding')
+    .data(config.bindings, d => d.id);
+
+  sel.exit().remove();
+
+  const enter = sel.enter().append('g').attr('class', 'binding');
+  enter.append('path').attr('id', d => 'bp-' + d.id);
+  enter.append('text').append('textPath')
+    .attr('startOffset', '50%')
+    .attr('xlink:href', d => '#bp-' + d.id);
+
+  const merged = enter.merge(sel);
+
+  merged.select('path')
+    .attr('d', bindingPath)
+    .on('dblclick', (event, d) => {
+      event.stopPropagation();
+      removeBinding(d);
+    });
+
+  merged.select('textPath')
+    .text(d => {
+      if (d.source_type !== 'exchange') return '';
+      const ex = config.exchanges.find(e => e.id === d.source);
+      if (!ex || ex.type === 1) return ''; // fanout: no key shown
+      return d.routing_key || '';
+    })
+    .on('click', (event, d) => {
+      event.stopPropagation();
+      openBindingModal(d);
+    });
+}
+
+function renderNodes() {
+  ['exchanges','queues','producers','consumers'].forEach(type => {
+    const rtype = type.slice(0,-1);
+    const sel = nodesLayer.selectAll('g.node.' + rtype)
+      .data(config[type], d => d.id);
+
+    sel.exit().remove();
+
+    const enter = sel.enter().append('g')
+      .attr('class', 'node ' + rtype)
+      .attr('id', d => 'node-' + d.id);
+
+    enter.append('circle').attr('class','outer').attr('r', RADIUS + 6);
+    enter.append('circle').attr('class','inner').attr('r', RADIUS);
+    enter.append('text').attr('class','label-shadow').attr('y', -4);
+    enter.append('text').attr('class','label-main').attr('y', -4);
+    enter.append('text').attr('class','label-type').attr('y', 12);
+
+    const merged = enter.merge(sel);
+
+    // Position
+    merged.attr('transform', d => `translate(${d.x},${d.y})`);
+
+    // Labels
+    merged.select('text.label-shadow')
+      .text(d => nodeLabelMain(d))
+      .attr('stroke', d => nodeShadowColor(rtype));
+
+    merged.select('text.label-main')
+      .text(d => nodeLabelMain(d))
+      .on('click', (event, d) => {
+        event.stopPropagation();
+        if (!event.shiftKey) openPropsModal(d, rtype);
       });
 
-function queueMessages(i,end) { 
-	var node = d3.select("#uid" + end.id);
-	messageAppend(node.datum(), node.node(), "test", "msgKey");
-	node.datum().messages.splice(0, 1);
-	containerUpdate("queues");
-}
+    merged.select('text.label-type')
+      .text(d => nodeLabelSub(d, rtype));
 
-function containerRemove(d,e) {
-	var type = e.className.baseVal.split(" ")[0]; 
-	var index = config[type].indexOf(d);
-		// remove the object from the array
-		config[type].splice(index, 1);
-		// remove any bindings referencing the removed object
-		config.bindings = config.bindings.filter( function (obj) {
-			return !((obj.source === d.id) || (obj.destination === d.id));
-		});
-		// redraw containers and bindings to reflect change
-		containerUpdate(type);
-		bindingUpdate();
-	}
-
-	function bindingRemove(d) {
-		var index = config.bindings.indexOf(d);
-		// remove the object from the array
-		config.bindings.splice(index, 1);
-		// redraw containers and bindings to reflect change
-		bindingUpdate();
-	}
-
-	function setCircAttr(d,type) {
-		if (d.node() != undefined) {
-			if (type === "inner") {
-				this.attr('r', radius)
-			//	.attr('fill', '#80A2B8')
-			.attr('class', "inner " + d.datum().resource_type);
-		} else if (type === "outer") {
-			this.attr('r', radius + 6) 
-			//	.attr('fill', '#ccc')
-			.attr('class', "outer");
-		}
-	}
-}
-
-//
-// UPDATE OPERATIONS
-//
-
-function containerAppend(resourceType) {
-	var containers = getAllResources(resourceType).enter().append("g");
-	// Container group
-	containers.attr("id", function (d) {return "uid" + d.id})
-	.attr("class", resourceType + " resource")
-	.call(setPos)
-	.call(drag)
-	.on("dblclick", function(d) { 
-		d3.event.stopPropagation();
-		if (!d3.event.shiftKey) { 
-			containerRemove(d,this);
-		}
-	})
-	.on("click", function (d) {
-		var e = d3.event.sourceEvent;
-		if (d3.event.shiftKey) {
-				//d3.event.preventDefault();
-				if (resourceType === "producers") {
-					messageAppend(d,this);
-				}
-			}
-		})
-	.on("mouseover", function () {
-		d3.select(this).classed("hover", true);
-	})
-	.on("mouseout", function () {
-		d3.select(this).classed("hover", false);
-	});
-	// Outer circle
-	containers.append("circle")
-	.call(setCircAttr,"outer")
-	.on("mousedown", function (d) {
-		startNode = d;
-		endNode = undefined;
-        // reposition temporary link indicator
-        linkIndicator.classed('hidden', false).attr('d', 'M' + d.x + ',' + d.y + 'L' + d.x + ',' + d.y);
-        // force element to be an top
-        d3.selectAll(this.parentNode).moveToFront();
-        //this.parentNode.parentNode.appendChild(this.parentNode);
+    // Drag behaviour (D3 v7)
+    const dragBehavior = d3.drag()
+      .filter(event => !event.shiftKey) // shift+click = send message, not drag
+      .on('start', function(event, d) {
+        // If clicking the outer ring → start binding
+        const [mx, my] = d3.pointer(event, svg.node());
+        const transform = d3.zoomTransform(svg.node());
+        const [wx, wy] = transform.invert([mx, my]);
+        const dist = Math.sqrt((wx-d.x)**2 + (wy-d.y)**2);
+        if (dist > RADIUS - 4) {
+          startNode = d;
+          endNode = null;
+          dragline.style('display', null)
+            .attr('d', `M${d.x},${d.y}L${d.x},${d.y}`);
+          event.sourceEvent.stopPropagation();
+        }
       })
-	.on("dblclick", function (d) {
-		d3.event.stopPropagation();	
-	});
-	// Inner circle
-	containers.append("circle")
-	.call(setCircAttr,"inner")
-	containers.append("text")
-	.call(setTextAttrShadow)
-	containers.append("text")
-	.call(setTextAttr);
-	// Remove any objects which have been removed from the array
-	getAllResources(resourceType).exit().remove();
+      .on('drag', function(event, d) {
+        const transform = d3.zoomTransform(svg.node());
+        const [wx, wy] = transform.invert(d3.pointer(event, svg.node()));
+
+        if (startNode) {
+          dragline.attr('d', `M${startNode.x},${startNode.y}L${wx},${wy}`);
+          return;
+        }
+        d.x += event.dx / transform.k;
+        d.y += event.dy / transform.k;
+        d3.select(this).attr('transform', `translate(${d.x},${d.y})`);
+        renderBindings();
+      })
+      .on('end', function(event, d) {
+        if (startNode) {
+          dragline.style('display', 'none');
+          if (endNode && endNode !== startNode) {
+            tryCreateBinding(startNode, endNode);
+          }
+          startNode = null;
+          endNode = null;
+        }
+      });
+
+    merged
+      .call(dragBehavior)
+      .on('mouseover', function(event, d) {
+        if (startNode) endNode = d;
+        d3.select(this).raise();
+      })
+      .on('mouseout', function(event, d) {
+        if (startNode && endNode === d) endNode = null;
+      })
+      .on('dblclick', function(event, d) {
+        event.stopPropagation();
+        if (!event.shiftKey) removeNode(d, type);
+      })
+      .on('click', function(event, d) {
+        if (event.shiftKey && rtype === 'producer') {
+          sendMessage(d, this);
+        }
+      });
+  });
 }
 
-function containerUpdate(resourceType) {
-	var containers = getAllResources(resourceType);
-	containers.call(setPos);
-	containers.select("text.shadow")
-	.call(setTextAttrShadow);
-	containers.select("text.normal")
-	.call(setTextAttr);
-	containers.exit().remove();
+function nodeLabelMain(d) {
+  if (d.resource_type === 'queue' && d.messages && d.messages.length > 0) {
+    return `[ ${d.messages.length} ]`;
+  }
+  return d.name;
+}
+function nodeLabelSub(d, rtype) {
+  if (rtype === 'exchange') return EXCHANGE_TYPES[d.type] || 'direct';
+  if (rtype === 'queue' && d.arguments && d.arguments['x-queue-type']) return d.arguments['x-queue-type'];
+  return '';
+}
+function nodeShadowColor(rtype) {
+  return { producer:'#2a5c2c', exchange:'#7a4500', queue:'#0d4a6e', consumer:'#3a2266' }[rtype] || '#333';
 }
 
-// TODO: combine binding and connection functions
+// ═══════════════════════════════════════════════════════════
+// BINDING CREATION RULES (same as original)
+// ═══════════════════════════════════════════════════════════
+function tryCreateBinding(src, dst) {
+  const s = src.resource_type, d = dst.resource_type;
+  let source = src, destination = dst;
+  let srcType = s, dstType = d;
 
-function bindingAppend() {
-	// Can't figure out a good way to update text in a textpath
-	// removing and redrawing all bindings as a workaround.
-	getAllBindings("bindings").remove();
-	var containers = getAllBindings("bindings").enter().append("g");
-	containers.attr("id", function (d) {return "uid" + d.id})
-	.attr("class", "bindings");
-	containers.append('path')
-	.attr("id", function (d) {return "binding-" + d.source + "-" + d.destination })
-	.attr('stroke', "#666")
-	.attr('stroke-width', "2px")
-	.on("dblclick", function(d) { bindingRemove(d); d3.event.stopPropagation(); })
-	.attr('d', drawBinding);
-	containers.append('text')
-	.attr('dy', -4)
-	.attr('text-anchor', 'middle')
-	.on("dblclick", function(d) { bindingRemove(d); d3.event.stopPropagation(); })
-	.append("textPath")
-	.attr("startOffset", "50%")
-	.attr("xlink:href", function(d){
-		return "#binding-" + d.source + "-" + d.destination;
-	})
-	  	// Logic to only show routing keys on applicable exchange types
-	  	.text(function(d){
-	  		if (d.source_type === "exchange") {
-	  			var exchange = config.exchanges.filter(function(exchange){
-	  				return d.source === exchange.id
-	  			});
-	  			if (exchange[0].type != 1) {
-	  				return d.routing_key;
-	  			}
-	  		}
-	  	})
-	  	.attr('class','textpath')
-	  	.on("click", function (d) {
-	  		d3.select("#properties").property('value',d.routing_key).attr('uid', d.id);
-	  		$('.input-group-addon').text("key");
-	  		$('.modal-title').text(d.resource_type + " properties for: " + d.routing_key);
-	  		$('#objProp').modal('toggle');
-	  	});
+  if (s === 'queue' && d === 'exchange')    { source = dst; destination = src; srcType='exchange'; dstType='queue'; }
+  else if (s === 'exchange' && d === 'exchange') { /* exchange to exchange */ }
+  else if (s === 'producer' && d === 'exchange') { /* ok */ }
+  else if (s === 'consumer' && d === 'queue')    { source = dst; destination = src; srcType='queue'; dstType='consumer'; }
+  else if (s === 'exchange' && d === 'queue')    { /* ok */ }
+  else if (s === 'exchange' && d === 'consumer') { /* ok */ }
+  else if (s === 'queue'    && d === 'consumer') { /* ok */ }
+  else {
+    toast(`Cannot create binding from ${s} to ${d}`, true);
+    return;
+  }
 
-	  	getAllResources("bindings").exit().remove();
-	// Put bindings behind circles
-	d3.selectAll(".resource").moveToFront();
+  config.bindings.push({
+    id: uid(),
+    resource_type: 'binding',
+    source: source.id,
+    source_type: srcType,
+    destination: destination.id,
+    destination_type: dstType,
+    routing_key: 'key',
+    vhost: 'default',
+    arguments: []
+  });
+  render();
 }
 
-function bindingUpdate() {
-	var containers = getAllBindings("bindings");
-	containers.selectAll("path")
-	.attr('d', drawBinding)
-	containers.exit().remove();
+function removeBinding(d) {
+  config.bindings = config.bindings.filter(b => b.id !== d.id);
+  render();
 }
 
-function drawBinding(d) {
-	var destination = svg.select("#uid" + d.destination).datum();
-	var source = svg.select("#uid" + d.source).datum();
-	return 'M' + source.x + ',' + source.y + 'L' + destination.x + ',' + destination.y;
+function removeNode(d, type) {
+  config[type] = config[type].filter(o => o.id !== d.id);
+  config.bindings = config.bindings.filter(b => b.source !== d.id && b.destination !== d.id);
+  render();
+}
+
+// ═══════════════════════════════════════════════════════════
+// MESSAGE ANIMATION
+// ═══════════════════════════════════════════════════════════
+function sendMessage(sourceNode, el) {
+  const bindings = config.bindings.filter(b => b.source === sourceNode.id);
+  if (bindings.length === 0) { toast('No bindings from this producer', true); return; }
+  bindings.forEach(b => animateMessage(sourceNode, b, sourceNode.name));
+}
+
+function animateMessage(srcNode, binding, msgKey) {
+  const dstNode = findNode(binding.destination);
+  if (!dstNode) return;
+
+  const msg = nodesLayer.append('circle')
+    .attr('class', 'message')
+    .attr('r', 10)
+    .attr('transform', `translate(${srcNode.x},${srcNode.y})`);
+
+  msg.transition().duration(800)
+    .attrTween('transform', () => {
+      return t => `translate(${srcNode.x + (dstNode.x - srcNode.x)*t},${srcNode.y + (dstNode.y - srcNode.y)*t})`;
+    })
+    .on('end', () => {
+      msg.remove();
+      if (dstNode.resource_type === 'exchange') {
+        routeFromExchange(dstNode, msgKey);
+      } else if (dstNode.resource_type === 'queue') {
+        dstNode.messages = dstNode.messages || [];
+        dstNode.messages.push(msgKey);
+        render();
+      }
+    });
+}
+
+function routeFromExchange(exNode, msgKey) {
+  const type = EXCHANGE_TYPES[exNode.type] || 'direct';
+  const outBindings = config.bindings.filter(b => b.source === exNode.id);
+
+  let routes = [];
+  if (type === 'fanout') {
+    routes = outBindings;
+  } else if (type === 'direct') {
+    routes = outBindings.filter(b => b.routing_key === msgKey);
+  } else if (type === 'topic') {
+    routes = outBindings.filter(b => {
+      if (!b.routing_key) return false;
+      const pattern = b.routing_key
+        .replace(/\./g, '\\.')
+        .replace(/\*/g, '[^.]+')
+        .replace(/#/g, '.*') + '$';
+      return new RegExp(pattern).test(msgKey);
+    });
+  }
+  routes.forEach(b => animateMessage(exNode, b, msgKey));
+}
+
+// ═══════════════════════════════════════════════════════════
+// MODALS
+// ═══════════════════════════════════════════════════════════
+function openPropsModal(d, rtype) {
+  editTarget = d;
+  document.getElementById('propName').value = d.name;
+  document.getElementById('propTitle').textContent = `${rtype} properties`;
+
+  const exchDiv = document.getElementById('propExchangeType');
+  if (rtype === 'exchange') {
+    exchDiv.style.display = '';
+    document.querySelectorAll('.exch-type-btn').forEach(btn => {
+      btn.classList.toggle('active', parseInt(btn.dataset.val) === d.type);
+    });
+  } else {
+    exchDiv.style.display = 'none';
+  }
+  new bootstrap.Modal(document.getElementById('modalProps')).show();
+}
+
+function openBindingModal(d) {
+  editTarget = d;
+  document.getElementById('bindingKey').value = d.routing_key || '';
+  new bootstrap.Modal(document.getElementById('modalBinding')).show();
+}
+
+document.getElementById('btnSaveProps').addEventListener('click', () => {
+  if (!editTarget) return;
+  editTarget.name = document.getElementById('propName').value;
+  bootstrap.Modal.getInstance(document.getElementById('modalProps')).hide();
+  render();
+});
+
+document.getElementById('btnSaveBinding').addEventListener('click', () => {
+  if (!editTarget) return;
+  editTarget.routing_key = document.getElementById('bindingKey').value;
+  bootstrap.Modal.getInstance(document.getElementById('modalBinding')).hide();
+  render();
+});
+
+document.querySelectorAll('.exch-type-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    if (!editTarget) return;
+    editTarget.type = parseInt(btn.dataset.val);
+    document.querySelectorAll('.exch-type-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+  });
+});
+
+// ═══════════════════════════════════════════════════════════
+// IMPORT
+// ═══════════════════════════════════════════════════════════
+document.getElementById('btnImport').addEventListener('click', () => {
+  document.getElementById('jsonBody').value = '';
+  document.getElementById('fileName').textContent = '';
+  new bootstrap.Modal(document.getElementById('modalImport')).show();
+});
+
+document.getElementById('fileInput').addEventListener('change', function() {
+  const file = this.files[0];
+  if (!file) return;
+  document.getElementById('fileName').textContent = file.name;
+  const reader = new FileReader();
+  reader.onload = e => { document.getElementById('jsonBody').value = e.target.result; };
+  reader.readAsText(file);
+});
+
+document.getElementById('btnDoImport').addEventListener('click', () => {
+  const raw = document.getElementById('jsonBody').value.trim();
+  if (!raw) return;
+  try {
+    uid(0);
+    const parsed = JSON.parse(raw);
+
+    if (isBrokerDefinition(parsed)) {
+      // ── RabbitMQ broker definitions format ──
+      convertBrokerDefinition(parsed);
+      restoreUID();
+      render();
+      setTimeout(fitToScreen, 100); // wait for DOM update
+      toast(`Imported: ${config.exchanges.length} exchange(s), ${config.queues.length} queue(s), ${config.bindings.length} binding(s)`);
+    } else if (parsed.advanced_mode !== undefined) {
+      // ── Old RabbitMQ Simulator format ──
+      convertSimulatorFormat(parsed);
+      restoreUID();
+      render();
+      setTimeout(fitToScreen, 100);
+      toast('Imported simulator format');
+    } else {
+      // ── Native visualizer format ──
+      config = parsed;
+      ['exchanges','queues','producers','consumers'].forEach(k => {
+        (config[k] || []).forEach(o => {
+          if (!o.messages) o.messages = [];
+        });
+      });
+      config.bindings = config.bindings || [];
+      restoreUID();
+      render();
+      setTimeout(fitToScreen, 100);
+      toast('Imported native format');
+    }
+
+    bootstrap.Modal.getInstance(document.getElementById('modalImport')).hide();
+  } catch(e) {
+    toast('JSON parse error: ' + e.message, true);
+    console.error(e);
+  }
+});
+
+// ═══════════════════════════════════════════════════════════
+// EXPORT
+// ═══════════════════════════════════════════════════════════
+document.getElementById('btnExport').addEventListener('click', () => {
+  document.getElementById('exportBody').value = JSON.stringify(config, null, 2);
+  new bootstrap.Modal(document.getElementById('modalExport')).show();
+});
+
+document.getElementById('btnCopyExport').addEventListener('click', () => {
+  navigator.clipboard.writeText(document.getElementById('exportBody').value)
+    .then(() => toast('Copied to clipboard'))
+    .catch(() => toast('Copy failed', true));
+});
+
+// ═══════════════════════════════════════════════════════════
+// CLEAR
+// ═══════════════════════════════════════════════════════════
+document.getElementById('btnClear').addEventListener('click', () => {
+  uid(0);
+  config = { exchanges:[], queues:[], producers:[], consumers:[], bindings:[] };
+  render();
+});
+
+// ═══════════════════════════════════════════════════════════
+// FIT / ZOOM BUTTONS
+// ═══════════════════════════════════════════════════════════
+document.getElementById('btnFit').addEventListener('click', fitToScreen);
+document.getElementById('zoomFit').addEventListener('click', fitToScreen);
+document.getElementById('zoomIn').addEventListener('click', () => svg.transition().duration(250).call(zoom.scaleBy, 1.4));
+document.getElementById('zoomOut').addEventListener('click', () => svg.transition().duration(250).call(zoom.scaleBy, 0.7));
+
+// ═══════════════════════════════════════════════════════════
+// RESOURCE TYPE SELECTOR
+// ═══════════════════════════════════════════════════════════
+document.querySelectorAll('.btn-type').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.btn-type').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    currentType = btn.dataset.type;
+  });
+});
+
+// ═══════════════════════════════════════════════════════════
+// DOUBLE-CLICK ON CANVAS → CREATE NODE
+// ═══════════════════════════════════════════════════════════
+svg.on('dblclick', function(event) {
+  event.preventDefault();
+  event.stopPropagation();
+  if (event.target !== this) return; // only on SVG background, not on nodes
+  const transform = d3.zoomTransform(this);
+  const [wx, wy] = transform.invert(d3.pointer(event, this));
+  const id = uid();
+  const type = currentType + 's';
+  const node = { id, resource_type: currentType, name: currentType + id, type: 0, x: wx, y: wy };
+  if (currentType === 'queue') node.messages = [];
+  config[type].push(node);
+  render();
+});
+
+// ═══════════════════════════════════════════════════════════
+// HELP
+// ═══════════════════════════════════════════════════════════
+document.getElementById('btnHelp').addEventListener('click', () => {
+  new bootstrap.Modal(document.getElementById('modalHelp')).show();
+});
+
+// ═══════════════════════════════════════════════════════════
+// EXAMPLES
+// ═══════════════════════════════════════════════════════════
+const EXAMPLES = {
+  direct: {
+    exchanges:[{id:1,resource_type:'exchange',name:'direct.exch',type:0,x:350,y:300}],
+    queues:[
+      {id:2,resource_type:'queue',name:'queue.one',type:0,x:600,y:180,messages:[]},
+      {id:3,resource_type:'queue',name:'queue.two',type:0,x:600,y:300,messages:[]},
+      {id:4,resource_type:'queue',name:'queue.three',type:0,x:600,y:420,messages:[]}
+    ],
+    producers:[
+      {id:8,resource_type:'producer',name:'producer.one',type:0,x:150,y:220},
+      {id:9,resource_type:'producer',name:'producer.two',type:0,x:150,y:380}
+    ],
+    consumers:[
+      {id:10,resource_type:'consumer',name:'app.one',type:0,x:820,y:180},
+      {id:11,resource_type:'consumer',name:'app.two',type:0,x:820,y:300},
+      {id:12,resource_type:'consumer',name:'app.three',type:0,x:820,y:420}
+    ],
+    bindings:[
+      {id:20,source:8,source_type:'producer',destination:1,destination_type:'exchange',routing_key:'rk.one',arguments:[],vhost:'demo'},
+      {id:21,source:9,source_type:'producer',destination:1,destination_type:'exchange',routing_key:'rk.two',arguments:[],vhost:'demo'},
+      {id:22,source:1,source_type:'exchange',destination:2,destination_type:'queue',routing_key:'rk.one',arguments:[],vhost:'demo'},
+      {id:23,source:1,source_type:'exchange',destination:3,destination_type:'queue',routing_key:'rk.two',arguments:[],vhost:'demo'},
+      {id:24,source:1,source_type:'exchange',destination:4,destination_type:'queue',routing_key:'rk.three',arguments:[],vhost:'demo'},
+      {id:25,source:2,source_type:'queue',destination:10,destination_type:'consumer',routing_key:null,arguments:[],vhost:'demo'},
+      {id:26,source:3,source_type:'queue',destination:11,destination_type:'consumer',routing_key:null,arguments:[],vhost:'demo'},
+      {id:27,source:4,source_type:'queue',destination:12,destination_type:'consumer',routing_key:null,arguments:[],vhost:'demo'}
+    ]
+  },
+  topic: {
+    exchanges:[{id:1,resource_type:'exchange',name:'topic.exch',type:2,x:350,y:300}],
+    queues:[
+      {id:2,resource_type:'queue',name:'queue.one',type:0,x:600,y:160,messages:[]},
+      {id:3,resource_type:'queue',name:'queue.two',type:0,x:600,y:300,messages:[]},
+      {id:4,resource_type:'queue',name:'queue.three',type:0,x:600,y:440,messages:[]}
+    ],
+    producers:[
+      {id:8,resource_type:'producer',name:'producer.one',type:0,x:150,y:220},
+      {id:9,resource_type:'producer',name:'producer.two',type:0,x:150,y:380}
+    ],
+    consumers:[
+      {id:10,resource_type:'consumer',name:'app.one',type:0,x:820,y:160},
+      {id:11,resource_type:'consumer',name:'app.two',type:0,x:820,y:300},
+      {id:12,resource_type:'consumer',name:'app.three',type:0,x:820,y:440}
+    ],
+    bindings:[
+      {id:20,source:8,source_type:'producer',destination:1,destination_type:'exchange',routing_key:'event.user.created',arguments:[],vhost:'demo'},
+      {id:21,source:9,source_type:'producer',destination:1,destination_type:'exchange',routing_key:'event.order.placed',arguments:[],vhost:'demo'},
+      {id:22,source:1,source_type:'exchange',destination:2,destination_type:'queue',routing_key:'event.user.*',arguments:[],vhost:'demo'},
+      {id:23,source:1,source_type:'exchange',destination:3,destination_type:'queue',routing_key:'event.#',arguments:[],vhost:'demo'},
+      {id:24,source:1,source_type:'exchange',destination:4,destination_type:'queue',routing_key:'event.order.*',arguments:[],vhost:'demo'},
+      {id:25,source:2,source_type:'queue',destination:10,destination_type:'consumer',routing_key:null,arguments:[],vhost:'demo'},
+      {id:26,source:3,source_type:'queue',destination:11,destination_type:'consumer',routing_key:null,arguments:[],vhost:'demo'},
+      {id:27,source:4,source_type:'queue',destination:12,destination_type:'consumer',routing_key:null,arguments:[],vhost:'demo'}
+    ]
+  },
+  fanout: {
+    exchanges:[{id:1,resource_type:'exchange',name:'fanout.exch',type:1,x:350,y:300}],
+    queues:[
+      {id:2,resource_type:'queue',name:'queue.one',type:0,x:600,y:180,messages:[]},
+      {id:3,resource_type:'queue',name:'queue.two',type:0,x:600,y:300,messages:[]},
+      {id:4,resource_type:'queue',name:'queue.three',type:0,x:600,y:420,messages:[]}
+    ],
+    producers:[{id:8,resource_type:'producer',name:'producer',type:0,x:150,y:300}],
+    consumers:[
+      {id:10,resource_type:'consumer',name:'app.one',type:0,x:820,y:180},
+      {id:11,resource_type:'consumer',name:'app.two',type:0,x:820,y:300},
+      {id:12,resource_type:'consumer',name:'app.three',type:0,x:820,y:420}
+    ],
+    bindings:[
+      {id:20,source:8,source_type:'producer',destination:1,destination_type:'exchange',routing_key:'',arguments:[],vhost:'demo'},
+      {id:22,source:1,source_type:'exchange',destination:2,destination_type:'queue',routing_key:'',arguments:[],vhost:'demo'},
+      {id:23,source:1,source_type:'exchange',destination:3,destination_type:'queue',routing_key:'',arguments:[],vhost:'demo'},
+      {id:24,source:1,source_type:'exchange',destination:4,destination_type:'queue',routing_key:'',arguments:[],vhost:'demo'},
+      {id:25,source:2,source_type:'queue',destination:10,destination_type:'consumer',routing_key:null,arguments:[],vhost:'demo'},
+      {id:26,source:3,source_type:'queue',destination:11,destination_type:'consumer',routing_key:null,arguments:[],vhost:'demo'},
+      {id:27,source:4,source_type:'queue',destination:12,destination_type:'consumer',routing_key:null,arguments:[],vhost:'demo'}
+    ]
+  },
+  simulator: {
+    advanced_mode: true,
+    exchanges:[{name:'exchange1',type:1,x:300,y:150},{name:'exchange2',type:0,x:300,y:350}],
+    queues:[{name:'queue1',x:500,y:80},{name:'queue2',x:500,y:180},{name:'queue3',x:500,y:320},{name:'queue4',x:500,y:440}],
+    bindings:[
+      {source:'exchange1',destination:'queue1',destination_type:'queue',routing_key:'mykey',arguments:[]},
+      {source:'exchange1',destination:'queue2',destination_type:'queue',routing_key:'mykey',arguments:[]},
+      {source:'exchange2',destination:'queue3',destination_type:'queue',routing_key:'key1',arguments:[]},
+      {source:'exchange2',destination:'queue4',destination_type:'queue',routing_key:'key2',arguments:[]}
+    ],
+    producers:[
+      {name:'producer1',x:100,y:150,interval:10,publish:{to:'exchange1',payload:'p',routing_key:'myroutingkey'}},
+      {name:'producer2',x:100,y:350,interval:10,publish:{to:'exchange2',payload:'p',routing_key:'key1'}}
+    ],
+    consumers:[]
+  }
 };
 
-//
-// SEND MESSAGES
-//
-
-function translateAlong(path) {
-	var len = path.node().getTotalLength();
-	return function () {
-		return function (t) {
-			var p = path.node().getPointAtLength(t * len);
-			return "translate(" + p.x + "," + p.y + ")";
-		}
-	}
-}
-
-function routeMessage(message,path,bind) {
-	var destType = bind.destination_type + "s";
-	message.transition()
-	.duration(1400)
-	.attrTween("transform", translateAlong(path))
-	.each('end', function (d) {
-		var destBinds = config.bindings.filter(function(d){return d.source === bind.destination});
-		var dest = d3.select("#uid" + bind.destination);
-		var payload = message.attr("payload");
-		var msgKey = message.attr("key");
-		if (destBinds.length > 0) {
-			var destData = dest.datum();
-			var destElement = dest.node();
-			messageAppend(destData, destElement, payload, msgKey);
-			message.remove();
-		} else {
-			if (dest.node() && dest.datum().resource_type === "queue") {
-				var index = config.queues.indexOf(dest.datum());
-				config.queues[index].messages.push(payload);
-				containerUpdate("queues")
-				message.remove();
-			} else {
-				message.remove();
-			}
-		}
-	});
-}
-
-function messageDraw(bind,payload,msgKey,source) {
-	path = d3.select("#binding-" + bind.source + "-" + bind.destination);
-	message = svg.append("circle")
-	.style("fill", "#fff")
-	.style("fill-opacity", 1)
-	.attr("r", 13)
-	.on("contextmenu", function (d) {
-		d3.event.preventDefault();
-	})
-	.attr("target", bind.destination)
-	.attr("payload", payload)
-	.attr("key", msgKey)
-	.attr('stroke', "#666")
-	.attr('stroke-width', "2px")
-	.attr("transform", "translate(" + source.x + "," + source.y + ")")
-	.attr('class', 'message');
-	routeMessage(message,path,bind);
-}
-
-function messageAppend(source,element,payload,msgKey) {
-	if ( !payload ) { payload = uid(); }
-	if ( !msgKey ) { msgKey = source.name }
-		var bindings = config.bindings.filter(function(d){return d.source === source.id});
-	var source_type = element.className.baseVal.split(" ")[0];
-	if (source_type === "exchanges" && bindings.length > 0) { 
-		var type = exchangeType[source.type];
-		if (type === "fanout") {
-			bindings.forEach(function(bind) { messageDraw(bind,payload,msgKey,source) });
-		} else if (type === "direct") {
-			var routes = config.bindings.filter(function(d){
-				return ((d.routing_key === msgKey) && (d.source === source.id))
-			});
-			routes.forEach(function(route) { messageDraw(route,payload,msgKey,source) });
-		} else if (type === "topic") {
-			var routes = config.bindings.filter(function(d){
-				if (d.routing_key) {
-					var pattern = d.routing_key
-						.concat("$") // add end of string to prevent partial matches
-						.replace(/\./g,'\\.') // escape dots in routing key
-						.replace(/\*/g,'([^\.]+)') // convert * to regex
-						.replace(/#/g,'.+'); // convert # to regex
-						return ((d.source === source.id) && (msgKey.match(pattern)))
-					}
-				});		
-			routes.forEach(function(route) { messageDraw(route,payload,msgKey,source) });
-		}
-	} else if (source_type === "queues" && bindings.length > 0) {
-		source.totalConsumers = bindings.length;
-		// Round robin logic
-		if (source.lastConsumer < source.totalConsumers-1) {
-			source.lastConsumer++
-		} else {
-			source.lastConsumer = 0
-		}
-		messageDraw(bindings[source.lastConsumer],payload,msgKey,source);
-	} else if (source_type === "producers" && bindings.length > 0) {
-		messageDraw(bindings[0],payload,msgKey,source);
-	}
-}
-
-//
-// INITIALIZE
-//
-// Create the link indicator first so it's on the bottom of the Z plane
-var linkIndicator = svg.append('svg:path').attr('class', 'dragline hidden').attr('d', 'M0,50L50,50');
-
-function initialize() {
-	containerAppend("exchanges"); 
-	containerAppend("queues");
-	containerAppend("producers");
-	containerAppend("consumers");
-	bindingAppend();
-	// move cicles to the front so bindings don't overlap
-	d3.selectAll(".resource").moveToFront();
-}
-
-function clearAll() {
-	svg.selectAll("g").remove();
-}
-
-function redraw() {
-	clearAll();
-	containerAppend("exchanges");
-	containerAppend("queues");
-	containerAppend("producers");
-	containerAppend("consumers");
-	bindingAppend();
-	// move cicles to the front so bindings don't overlap
-	d3.selectAll(".resource").moveToFront();
-}
-
-// REGISTER EVENT TO CREATE NEW OBJECTS
-
-svg.on("dblclick", function () {
-	if (d3.event.shiftKey) {
-      		return;
-   	}
-	var p = d3.mouse(this),
-	id = uid();
-	type = newResourceType + "s";
-	if (type === "queues") {
-		config[type].push({name: newResourceType + id, resource_type: newResourceType, id: id, type: 0, x: p[0], y: p[1], messages: [] });
-	} else {
-		config[type].push({name: newResourceType + id, resource_type: newResourceType, id: id, type: 0, x: p[0], y: p[1] });
-	}
-	containerAppend(type);
+document.querySelectorAll('.example-link').forEach(a => {
+  a.addEventListener('click', e => {
+    e.preventDefault();
+    const ex = EXAMPLES[a.dataset.ex];
+    if (!ex) return;
+    uid(0);
+    if (ex.advanced_mode !== undefined) {
+      convertSimulatorFormat(JSON.parse(JSON.stringify(ex)));
+    } else {
+      config = JSON.parse(JSON.stringify(ex));
+    }
+    restoreUID();
+    render();
+    setTimeout(fitToScreen, 100);
+  });
 });
 
-svg.on("mousemove", function () {
-	var p = d3.mouse(this);
-	if (startNode) {
-        // Set link indicator to attach to node under cursor and then follow cursor around
-        linkIndicator.attr('d', 'M' + startNode.x + ',' + startNode.y + 'L' + p[0] + ',' + p[1]);
-        // poll on every mouse movement to look for valid nodes under the cursor
-        var node = d3.select('g.hover');
-        endNode = (!node.empty() && node.datum()) || undefined;
-      }
-    })
-
-//
-// REGISTER EVENTS FOR DYNAMIC FORM
-//
-
-var newResourceType = "consumer";
-
-$('#resourcetype.btn-group').click(function (e) {
-	newResourceType = e.target.innerText;
-})
-
-$('#save').click(function (e) {
-	$("#exchangetype").hide();
-})
-
-$('#navImportButton').click(function(){
-	$('#jsonbody').removeProp('disabled');
-	$('#jsonheader').text('Import JSON:');
-	$('#importButton').show();
-	$('#jsonbody').val('');
-	$('#import').modal('toggle');
-})
-
-
-$('#navHelpButton').click(function(){
-	$('#jsonheader').text('RabbitMQ Visualizer Help');
-	$('#help').modal('toggle');
-})
-
-$('#navClearButton').click(function(){
-	loadConfig(clear);
-})
-
-$('.examples').click(function(d){
-	loadConfig(eval(d.currentTarget.id));
-})
-
-$('#navExportButton').click(function(){
-	$('#jsonbody').prop("disabled", true);
-	$('#jsonheader').text('Export JSON:');
-	$('#jsonbody').val(JSON.stringify(config,undefined,2));
-	$('#importButton').hide();
-	$('#import').modal('toggle');
-})
-
-$('#importButton').click(function (e) {
-	//var userImport = d3.select("#importJSON");
-	loadConfig($('#jsonbody').val());
-	$('#jsonbody').val('');
-})
-
-d3.selectAll("input[name=\"resourceType\"]").on("change", function () { newResourceType = this.value; });
-
-d3.selectAll("#exchangetype label.btn").on("click", function () {
-	var uid = this.firstChild.getAttribute('uid');
-	var type = this.firstChild.value;
-	d3.selectAll("#uid" + uid).each(function(d){d.type = type});
-	bindingAppend();
-});
-
-d3.select("#properties").on("change", function () { 
-	var uid = this.getAttribute("uid");
-	var name = this.value;
-	var resourceType;
-	d3.select("#uid" + uid).each(function(d){
-    	// check what type of object this is so we can update just that type
-    	resourceType = this.className.baseVal.split(" ")[0];
-    	if (resourceType === "bindings") {
-    		d.routing_key = name;
-    		bindingAppend();
-    	} else {
-    		d.name = name;
-    		containerUpdate(resourceType);
-    	}
-    });
-});
-
-// LOAD CONFIG AND INITIALIZE
-
-function loadConfig(json) {
-	uid(0); // reset sequence generator
-	config = JSON.parse(json);
-	if (config.advanced_mode !== undefined) {
-		convertJSON();
-		redraw();
-		setUID();
-	} else {
-		redraw();
-		setUID();
-	}
-}
-
-loadConfig(default_config);
-
+// ═══════════════════════════════════════════════════════════
+// BOOTSTRAP — load default topic example
+// ═══════════════════════════════════════════════════════════
+config = JSON.parse(JSON.stringify(EXAMPLES.topic));
+restoreUID();
+render();
+setTimeout(fitToScreen, 200);
 </script>
+</body>
 </html>
